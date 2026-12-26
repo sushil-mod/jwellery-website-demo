@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Necklace try-on demo</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="top">
+  <strong>Necklace try-on</strong><span class="tag">Demo</span>
+  <span class="cart" aria-live="polite">Cart: <b id="cartCount">0</b></span>
+</header>
+
+<main class="product">
+  <div class="shot"><img id="pImg" alt=""></div>
+  <div class="info">
+    <h1 id="pName"></h1>
+    <p id="pDetail"></p>
+    <dl><dt>Size</dt><dd id="pSize"></dd></dl>
+    <div class="row">
+      <button class="primary" id="openTry">Try it on</button>
+      <button id="pCart">Add to cart</button>
+    </div>
+    <p class="quiet">Photo and size: <a id="pSource" target="_blank" rel="noopener">The Met Museum, open access</a></p>
+  </div>
+</main>
+
+<section class="more">
+  <h2>More necklaces</h2>
+  <div class="grid" id="grid"></div>
+</section>
+
+<dialog id="dlg" aria-label="Try on a necklace">
+  <button class="x" id="closeTry" aria-label="Close">×</button>
+
+  <section id="stepStart" class="start">
+    <h2>See it on you</h2>
+    <p>Face the camera with your neck and shoulders showing. Tie long hair back for the best result.</p>
+    <div class="row">
+      <button class="primary" id="useCam">Use my camera</button>
+      <button id="useFile">Upload a photo</button>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+    <p class="privacy">Your photo stays on this device and is not saved or uploaded. The demo uses Google’s MediaPipe to find your face and neck, and MediaPipe may send Google technical usage data, not your photo.</p>
+    <h3>Or try it on a model</h3>
+    <div class="models" id="models"></div>
+  </section>
+
+  <section id="stepCam" class="cam" hidden>
+    <div class="camBox">
+      <video id="video" playsinline muted></video>
+      <svg viewBox="0 0 300 400" aria-hidden="true"><path d="M150 62c-40 0-62 32-62 74 0 46 28 86 62 86s62-40 62-86c0-42-22-74-62-74Z"/><path d="M118 214v34c0 18-22 26-52 34-34 9-50 34-54 74M182 214v34c0 18 22 26 52 34 34 9 50 34 54 74"/></svg>
+      <b id="count" hidden></b>
+    </div>
+    <p>Line up your face and shoulders with the outline.</p>
+    <div class="row"><button id="camBack">Back</button><button class="primary" id="snap">Take photo</button></div>
+  </section>
+
+  <section id="stepView" class="view" hidden>
+    <div class="stage" id="stage">
+      <canvas id="out" tabindex="0" role="img" aria-label="Your photo with the necklace. Drag to move it. Arrow keys also move it."></canvas>
+      <div class="busy" id="busy"><span id="busyText">Finding your neckline…</span></div>
+    </div>
+    <div class="panel">
+      <h2 id="vName"></h2>
+      <p id="vSize" class="quiet"></p>
+      <p id="tip" class="tip" role="status" hidden></p>
+      <div class="strip" id="strip"></div>
+      <label>Size <output id="sizeOut"></output><input type="range" id="size" min="60" max="150" step="1"></label>
+      <label>Turn <output id="turnOut"></output><input type="range" id="turn" min="-20" max="20" step="0.5"></label>
+      <p class="quiet">Drag the necklace to move it. Pinch or scroll to resize.</p>
+      <div class="row">
+        <button id="reset">Reset fit</button>
+        <button id="before">Hold to compare</button>
+        <button id="save">Save picture</button>
+        <button id="again">New photo</button>
+      </div>
+      <button class="primary wide" id="vCart">Add to cart</button>
+    </div>
+  </section>
+
+  <p class="error" id="error" role="alert" hidden></p>
+</dialog>
+
+<footer>
+  <p>Demo only: nothing is for sale. Necklace photos are public domain, from The Met Museum. Model photos are from Unsplash: <span id="credits"></span>. <a href="./compare.html">See every necklace on every model</a>.</p>
+</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

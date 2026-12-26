@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Every necklace on every model</title>
+<style>body{margin:16px;font:14px system-ui;background:#fff;color:#1d1a1b}#g{display:grid;gap:6px}canvas{width:100%;display:block}p{margin:0 0 12px}</style>
+<p id="s">Working…</p><div id="g"></div>
+<script type="module">
+import { analyse, render, loadImage, centreLine } from './engine.js';
+import { catalogue, models } from './catalogue.js';
+const q = new URLSearchParams(location.search), pick = (l, k) => q.get(k) ? l.filter((_, i) => q.get(k).split(',').includes(String(i))) : l;
+const N = pick(catalogue, 'n'), M = pick(models, 'm'), g = document.getElementById('g'), s = document.getElementById('s');
+g.style.gridTemplateColumns = `repeat(${N.length},1fr)`;
+await Promise.all(N.map(async (n) => { n.image = await loadImage(n.file); }));
+window.info = [];
+for (const m of M) {
+  const t = performance.now();
+  try {
+    const b = await analyse(await loadImage(m.file)), t1 = performance.now();
+    for (const n of N) {
+      const full = document.createElement('canvas'); render(full, b, n);
+      const zoom = q.has('zoom'), cw = zoom ? 22 : 30, chh = zoom ? 17 : 43, k = 450 / cw / b.pxPerCm * (zoom ? 1.6 : 1);
+      const p = b.pxPerCm, x = b.neck.cx - cw / 2 * p, y = b.neck.cy - (zoom ? 3.5 : 17) * p, c = document.createElement('canvas'); c.width = cw * p * k; c.height = chh * p * k;
+      const h = c.getContext('2d'); h.imageSmoothingQuality = 'high'; h.drawImage(full, x, y, cw * p, chh * p, 0, 0, c.width, c.height);
+      if (q.has('debug')) { h.strokeStyle = '#0ff'; h.lineWidth = 2; h.beginPath(); h.moveTo((b.neck.l.x - x) * k, (b.neck.l.y - y) * k); h.lineTo((b.neck.r.x - x) * k, (b.neck.r.y - y) * k); h.stroke(); h.fillStyle = '#f0f'; if (b.shoulders) { h.strokeStyle = '#0f0'; h.beginPath(); for (let i = Math.max(0, Math.round(x)); i < Math.min(b.W, x + cw * p); i++) h.lineTo((i - x) * k, (b.shoulders.y[i] - y) * k); h.stroke(); h.strokeStyle = '#ff0'; h.beginPath(); for (let d = 0; d < 24 * p; d += 4) h.lineTo((b.neck.cx + centreLine(b, d) - x) * k, (b.shoulders.base + d - y) * k); h.stroke(); } for (const o of [b.sL, b.sR, b.chin]) h.fillRect((o.x - x) * k - 4, (o.y - y) * k - 4, 8, 8); }
+      g.append(c);
+    }
+    info.push({ m: m.id, find: Math.round(t1 - t), draw: Math.round((performance.now() - t1) / N.length), ppc: +b.pxPerCm.toFixed(1), rulers: b.rulers.map((r) => +r.toFixed(1)), neckCm: +(b.neck.half * 2 / b.pxPerCm).toFixed(1), measured: b.neck.measured, turn: Math.round(b.torso.turn * 180 / Math.PI), lean: +b.torso.lean.toFixed(2), outline: b.shoulders?.seen.map((v) => +v.toFixed(2)), gain: +b.light.gain.toFixed(2) });
+  } catch (e) { info.push({ m: m.id, error: e.message }); s.textContent = e.message; }
+}
+s.textContent = `${M.length} models × ${N.length} necklaces`; window.done = true;
+</script></html>
