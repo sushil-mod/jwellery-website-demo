@@ -1,15 +1,17 @@
 import { load, analyse, render, loadImage, PhotoError } from './engine.js';
+import { createPainter } from './gl.js';
 import { catalogue, models } from './catalogue.js';
 
 const $ = (id) => document.getElementById(id);
 const FIT = { x: 0, y: 0, scale: 1, angle: 0 };
-let item = catalogue[0], body = null, fit = { ...FIT }, stream = null, cart = 0, job = 0;
+let item = catalogue.find((n) => n.id === new URLSearchParams(location.search).get('n')) ?? catalogue[0], body = null, fit = { ...FIT }, stream = null, cart = 0, job = 0;
+const LINE_UP = 'Line up your face and shoulders with the outline.';
 
 // ---------- product page ----------
 function showProduct() {
   $('pImg').src = item.file; $('pImg').alt = item.name;
   $('pName').textContent = item.name; $('pDetail').textContent = item.detail; $('pSize').textContent = item.size;
-  $('pSource').href = item.source;
+  $('pSource').href = item.source; $('other').href = `./ar.html?n=${item.id}`;
   $('vName').textContent = item.name; $('vSize').textContent = `${item.size}. Shown at its real size, estimated from your face.`;
   document.querySelectorAll('[data-id]').forEach((b) => {
     const on = b.dataset.id === item.id;
@@ -60,12 +62,28 @@ $('useCam').onclick = async () => {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
     if (!$('dlg').open) return stopCam();
-    step('Cam'); $('video').srcObject = stream; await $('video').play();
+    step('Cam'); $('video').srcObject = stream; await $('video').play(); guide(stream);
   } catch (e) {
     stopCam();
     step('Start', e.name === 'NotAllowedError' ? 'The camera is blocked here. Open this page in Chrome or Edge and allow the camera, or upload a photo instead.' : 'No camera could be opened. Please upload a photo instead.');
   }
 };
+// Tells the shopper how to stand, using the live tracking from version 2. The photo works without it too.
+async function guide(mine) {
+  $('camTip').textContent = LINE_UP; $('outline').classList.remove('ok');
+  let live;
+  try {
+    const { createLive, grab } = await import('./live.js'), frame = document.createElement('canvas');
+    live = await createLive(null); live.budget = 0;
+    while (stream === mine && mine) {
+      if ($('video').readyState >= 2 && !$('snap').disabled) {
+        const { hint } = live.step(grab($('video'), frame, 640), performance.now());
+        $('camTip').textContent = hint.ok ? 'Looks good. Take the photo.' : hint.text || LINE_UP; $('outline').classList.toggle('ok', hint.ok);
+      }
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  } catch (e) { console.warn('Camera guide not available', e); live?.close(); $('camTip').textContent = LINE_UP; $('outline').classList.remove('ok'); }
+}
 function stopCam() { stream?.getTracks().forEach((t) => t.stop()); stream = null; $('video').srcObject = null; $('count').hidden = true; $('snap').disabled = false; }
 $('camBack').onclick = () => step('Start');
 $('snap').onclick = async () => {
@@ -103,18 +121,27 @@ async function start(photo) {
 }
 
 // ---------- drawing and adjusting ----------
-let queued = false, bare = false;
+let queued = false, bare = false, moving = false;
 async function draw() {
   if (!body || queued) return; queued = true;
   const n = item; n.image ??= await loadImage(n.file);
-  requestAnimationFrame(() => { queued = false; if (!body) return; if (n !== item) return void draw(); render($('out'), body, bare ? null : n, fit); });
+  requestAnimationFrame(() => { queued = false; if (!body) return; if (n !== item) return void draw(); paint(n); });
+}
+// While the shopper drags, the graphics chip draws (about 25 times faster). Once still, the finest drawing takes over.
+let quick, finish;
+function paint(n) {
+  clearTimeout(finish);
+  if (!moving || bare) return render($('out'), body, bare ? null : n, fit);
+  try { quick ??= createPainter(document.createElement('canvas')); quick.draw(body.photo, body, n, fit); $('out').getContext('2d').drawImage(quick.gl.canvas, 0, 0); }
+  catch (e) { if (quick !== false) console.warn('Fast drawing not available', e); quick = false; return render($('out'), body, n, fit); }
+  finish = setTimeout(() => { moving = false; draw(); }, 180);
 }
 function syncSliders() {
   $('size').value = Math.round(fit.scale * 100); $('turn').value = fit.angle;
   $('sizeOut').textContent = Math.round(fit.scale * 100) === 100 ? 'Real size' : `${Math.round(fit.scale * 100)}%`;
   $('turnOut').textContent = `${Number(fit.angle).toFixed(0)}°`;
 }
-const change = (o) => { Object.assign(fit, o); fit.scale = Math.min(1.5, Math.max(0.6, fit.scale)); fit.x = Math.min(14, Math.max(-14, fit.x)); fit.y = Math.min(16, Math.max(-10, fit.y)); syncSliders(); draw(); };
+const change = (o) => { Object.assign(fit, o); fit.scale = Math.min(1.5, Math.max(0.6, fit.scale)); fit.x = Math.min(14, Math.max(-14, fit.x)); fit.y = Math.min(16, Math.max(-10, fit.y)); syncSliders(); moving = true; draw(); };
 $('size').oninput = (e) => change({ scale: e.target.value / 100 });
 $('turn').oninput = (e) => change({ angle: +e.target.value });
 $('reset').onclick = () => change({ ...FIT });

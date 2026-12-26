@@ -1,12 +1,13 @@
 // Necklace try-on engine. Everything here runs in the browser; the photo is never uploaded.
 //   analyse(photo)            -> finds the face, neck, shoulders and hair, and the photo's real-world scale
 //   render(canvas, body, n)   -> draws necklace n on the neck at its real size
+// The live camera mode (live.js, gl.js) uses the same body reading and the same necklace maths from this file.
 import { FilesetResolver, FaceLandmarker, PoseLandmarker, ImageSegmenter } from './vendor/vision_bundle.mjs';
 
 const MAX_SIDE = 1400;          // working size of the photo, in pixels
-const IRIS_CM = 1.17;           // a human iris is about 11.7 mm wide, which gives us a ruler
-const EYES_CM = 8.9;            // outer eye corner to outer eye corner, adult average
-const NOSE_CHIN_CM = 11.2;      // top of nose to chin, adult average
+export const IRIS_CM = 1.17;           // a human iris is about 11.7 mm wide, which gives us a ruler
+export const EYES_CM = 8.9;            // outer eye corner to outer eye corner, adult average
+export const NOSE_CHIN_CM = 11.2;      // top of nose to chin, adult average
 const NECK_CM = 11.4;           // front-view neck width used when hair or a collar hides the neck
 const REST_CM = 0.5;            // gap between the side of the neck and the inner edge of the necklace
 const FOLD_CM = 4.6;            // how rounded the top of the shoulder is, front to back
@@ -35,11 +36,11 @@ export function load() {
   return tools;
 }
 
-const makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
-const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+export const makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+export const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 export class PhotoError extends Error {}
 
@@ -88,7 +89,7 @@ export async function analyse(source) {
   readNeckline(pctx, mask, { W, H, pxPerCm, neck, shoulders, torso });
   const allow = allowMask(mask, f, W, H, pxPerCm, neck, shoulders, torso.turn);
 
-  return { photo, W, H, pxPerCm, rulers, chin, jaw, sL, sR, mid, neck, shoulders, torso, light, allow, note: torso.seen ? Math.abs(torso.turn) > Math.PI / 3 ? 'side' : null : 'unsure' };
+  return { photo, W, H, mask, oval: FACE_OVAL.map(P), pxPerCm, rulers, chin, jaw, sL, sR, mid, neck, shoulders, torso, light, allow, note: torso.seen ? Math.abs(torso.turn) > Math.PI / 3 ? 'side' : null : 'unsure' };
 }
 
 const mirrored = (img) => {
@@ -126,7 +127,7 @@ function readBody(pose, photo) {
 // How the upper body is turned and leaning, from the shoulders and (when visible) the hips.
 //   turn  radians, positive when the chest faces the right side of the picture
 //   lean  sideways drift of the spine per unit of height
-function findTorso(pl, world, seen, W, H, ppc) {
+export function findTorso(pl, world, seen, W, H, ppc) {
   if (!seen || !world) return { turn: 0, lean: 0, seen: false };
   const yaw = (a, b) => Math.atan2(world[a].z - world[b].z, world[a].x - world[b].x);
   const hips = pl[23].visibility > 0.5 && pl[24].visibility > 0.5;
@@ -240,6 +241,11 @@ function segment(seg, photo, chin, ppc) {
   };
   const m = read(crop), other = read(mirrored(crop));  // average with the mirror image here too: steadier edges
   m.forEach((a, c) => { const b = other[c].d; for (let v = 0; v < a.h; v++) for (let u = 0; u < a.w; u++) { const i = v * a.w + u; a.d[i] = (a.d[i] + b[v * a.w + a.w - 1 - u]) / 2; } });
+  return readable(m, x0, y0, w, h);
+}
+
+// Turns the six raw masks (background, hair, body skin, face skin, clothes, other) into easy questions about a point in the picture.
+export function readable(m, x0, y0, w, h) {
   const at = (c, x, y) => {
     const o = m[c], u = Math.round((x - x0) / w * (o.w - 1)), v = Math.round((y - y0) / h * (o.h - 1));
     return u < 0 || v < 0 || u >= o.w || v >= o.h ? 0 : o.d[v * o.w + u];
@@ -248,7 +254,7 @@ function segment(seg, photo, chin, ppc) {
 }
 
 // Finds the two points where a necklace meets the sides of the neck.
-function findNeck(mask, { jaw, chin, mid, pxPerCm: ppc }) {
+export function findNeck(mask, { jaw, chin, mid, pxPerCm: ppc }) {
   const drop = Math.max(mid.y - chin.y, ppc * 4);
   const axis = (y) => lerp(jaw.x, mid.x, clamp((y - jaw.y) / Math.max(1, mid.y - jaw.y), 0, 1));
   const edge = (y, dir) => {                           // walk outwards from the neck centre until skin ends
@@ -286,7 +292,7 @@ function findNeck(mask, { jaw, chin, mid, pxPerCm: ppc }) {
 
 // Finds the top outline of both shoulders: the line where a necklace folds over and goes out of sight.
 // Where hair hides the outline, a typical shoulder curve through the neck and shoulder points fills in.
-function findShoulders(mask, neck, sL, sR, chin, ppc, W) {
+export function findShoulders(mask, neck, sL, sR, chin, ppc, W) {
   const sides = {};
   for (const [key, dir, n, sh] of [['l', -1, neck.l, sL], ['r', 1, neck.r, sR]]) {
     const step = ppc * 0.2, count = 60, span = Math.max(dir * (sh.x - n.x), ppc * 7);
@@ -374,7 +380,7 @@ function lighting(ctx, mask, neck, ppc, W, H) {
   return { ...box, n, rel, gain, mean };
 }
 
-function boxBlur(a, n, r) {
+export function boxBlur(a, n, r) {
   const t = new Float32Array(a.length);
   for (let pass = 0; pass < 2; pass++) for (const [src, dst, sx, sy] of [[a, t, 1, n], [t, a, n, 1]]) {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -409,7 +415,7 @@ function allowMask(mask, f, W, H, ppc, neck, shoulders, turn) {
   o.lineWidth = ppc * 0.3; o.lineJoin = 'round'; o.stroke();
   return out;
 }
-const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+export const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 
 // adj: { x, y } offset in cm, scale (1 = real size), angle in degrees
 export function render(canvas, body, n, adj = {}) {
@@ -439,35 +445,47 @@ export function render(canvas, body, n, adj = {}) {
   ctx.drawImage(layer, 0, 0);
 }
 
-// Bends a flat-laid necklace over the shoulders and down the chest.
+// Works out how a flat-laid necklace bends over the shoulders and down the chest.
 // The shoulder is treated as a rounded edge: near the top a lot of necklace fits into a little picture height,
 // so it narrows and turns away, then the rest of it is hidden behind the neck.
 // The chain keeps its length, and moving the necklace down feeds more chain over the shoulders.
-function fold(n, body, { x: moveX = 0, y: moveY = 0, scale = 1, angle = 0 }) {
-  const { W, H, pxPerCm: ppc, neck, shoulders } = body;
-  const src = source(n, ppc * scale), { Q, w: sw, h: sh, d: px } = src, s = ppc * scale / n.pxPerCm;
-  const layer = makeCanvas(W, H), g = layer.getContext('2d');
+export function plan(n, body, src, { x: moveX = 0, y: moveY = 0, scale = 1, angle = 0 } = {}) {
+  const { pxPerCm: ppc, neck, shoulders } = body, s = ppc * scale / n.pxPerCm, Q = src.Q * (src.at / (ppc * scale));
   const centre = n.centerX * s, contact = n.contactY * s, join = n.joinY * s;
 
   const want = contact - moveY * ppc, top = clamp(want, ppc * 0.4, Math.max(ppc * 0.5, join - ppc * 4));
   const slide = top - want;                            // chain has run out: move the whole piece instead
-  const row = (y) => Math.round(clamp(y * Q, 0, sh - 1)), drift = (e) => e[row(top)] - e[row(contact)];
+  const row = (y) => Math.round(clamp(y * Q, 0, src.h - 1)), drift = (e) => e[row(top)] - e[row(contact)];
   const hwL = (n.centerX - n.innerL) * s + drift(src.inL) / Q, hwR = (n.innerR - n.centerX) * s + drift(src.inR) / Q;
   const h = join - top, hw = (hwL + hwR) / 2, fit = neck.half + ppc * REST_CM;
 
   // Length along the body for each pixel below the shoulder line.
   const R = FOLD_CM * ppc, c0 = Math.cos(FOLD_START), endD = R * (c0 - Math.cos(FOLD_END)), endS = R * (FOLD_END - FOLD_START), slope = 1 / Math.sin(FOLD_END);
-  const along = (d) => d <= 0 ? 0 : d < endD ? R * (Math.acos(c0 - d / R) - FOLD_START) : endS + (d - endD) * slope;
   const len = Math.sqrt(Math.max(h * h + hw * hw - fit * fit, (0.72 * h) ** 2)), ratio = h / len;
   const drop = len > endS ? endD + (len - endS) / slope : R * (c0 - Math.cos(FOLD_START + len / R));
-  const material = (d) => d < drop ? along(d) * ratio : h + d - drop;
 
-  const cx = neck.cx + moveX * ppc, base = shoulders.base + slide;
-  const { turn } = body.torso, far = Math.sign(turn), sideOn = smooth((Math.abs(turn) - 0.35) / 0.45);
-  const behind = DOWN * ppc * smooth((Math.abs(turn) - 0.6) / 0.45);   // the far strand starts out hidden behind the neck
-  const lift = ppc * (n.heavy ? 0.3 : 0.12), total = drop + src.h / Q - join, blend = ppc * 7;
+  const { turn } = body.torso;
+  return {
+    s, centre, top, slide, hwL, hwR, h, hw, fit, R, c0, endD, endS, slope, ratio, drop, turn,
+    cx: neck.cx + moveX * ppc, base: shoulders.base + slide,
+    far: Math.sign(turn), sideOn: smooth((Math.abs(turn) - 0.35) / 0.45),
+    behind: DOWN * ppc * smooth((Math.abs(turn) - 0.6) / 0.45),   // the far strand starts out hidden behind the neck
+    lift: ppc * (n.heavy ? 0.3 : 0.12), total: drop + src.h / Q - join, blend: ppc * 7,
+    sin: Math.sin(angle * Math.PI / 180), cos: Math.cos(angle * Math.PI / 180),
+  };
+}
+export const SHAPE = { FOLD_CM, FOLD_START, FOLD_END, PIT_CM, CHEST_CM, NECK_ROUND_CM, CHEST_ROUND_CM, DOWN };
+
+// Draws the bent necklace, one picture point at a time. gl.js holds the same steps for the graphics chip.
+function fold(n, body, adj) {
+  const { W, H, pxPerCm: ppc, neck, shoulders } = body;
+  const src = source(n, ppc * (adj.scale ?? 1)), { Q, w: sw, h: sh, d: px } = src;
+  const { centre, top, slide, hwL, hwR, h, hw, fit, R, c0, endD, endS, slope, ratio, drop, turn, cx, base, far, sideOn, behind, lift, total, blend, sin, cos } = plan(n, body, src, adj);
+  const layer = makeCanvas(W, H), g = layer.getContext('2d');
+  const along = (d) => d <= 0 ? 0 : d < endD ? R * (Math.acos(c0 - d / R) - FOLD_START) : endS + (d - endD) * slope;
+  const material = (d) => d < drop ? along(d) * ratio : h + d - drop;
   const reach = Math.max(centre, sw / Q - centre) + Math.abs(fit - hw) + Math.max(Math.abs(centreLine(body, drop)), Math.abs(centreLine(body, total))) + ppc * 4;
-  const sin = Math.sin(angle * Math.PI / 180), cos = Math.cos(angle * Math.PI / 180), swing = Math.abs(sin) * reach;
+  const swing = Math.abs(sin) * reach;
   const x0 = Math.max(0, Math.floor(cx - reach - swing)), x1 = Math.min(W, Math.ceil(cx + reach + swing));
   let y0 = H; for (let x = x0; x < x1; x++) y0 = Math.min(y0, shoulders.y[x] + slide - lift);
   y0 = clamp(Math.floor(y0) - 1, 0, H - 1);
@@ -529,7 +547,7 @@ function fold(n, body, { x: moveX = 0, y: moveY = 0, scale = 1, angle = 0 }) {
 }
 
 // The necklace picture at drawing size, plus where the inner edge of each strand sits on every row.
-function source(n, pxPerCm) {
+export function source(n, pxPerCm) {
   const key = pxPerCm.toFixed(3);
   if (n.cache?.key === key) return n.cache;
   const Q = 1.3, c = shrink(n.image, pxPerCm * Q / n.pxPerCm), w = c.width, h = c.height;
@@ -541,7 +559,7 @@ function source(n, pxPerCm) {
     const near = e.map((_, y) => Math.min(...e.subarray(Math.max(0, y - r), y + r + 1)));   // ignore gaps between beads
     return near.map((_, y) => { const part = near.subarray(Math.max(0, y - 2 * r), y + 2 * r + 1); return part.reduce((p, v) => p + v, 0) / part.length; });
   };
-  return n.cache = { key, Q, w, h, d, inL: scan(-1), inR: scan(1) };
+  return n.cache = { key, at: pxPerCm, Q, w, h, d, inL: scan(-1), inR: scan(1) };
 }
 
 function shrink(img, s) {                              // halve repeatedly for a clean small image
