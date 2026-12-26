@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Live AR try-on (beta)</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<header class="top">
+  <strong>Necklace try-on</strong><span class="tag">Demo</span>
+  <nav class="versions" aria-label="Demo versions">
+    <a id="other" href="./index.html">Version 1: Photo try&#8209;on</a>
+    <a href="./ar.html" aria-current="page">Version 2: Live AR (beta)</a>
+  </nav>
+</header>
+
+<main class="ar">
+  <div class="intro">
+    <h1>Live AR try-on</h1>
+    <p>See the necklace move with you on camera. This is the beta of our next version, and it works best facing the camera.</p>
+  </div>
+
+  <section class="live" aria-label="Live try-on">
+    <div class="screen" id="screen">
+      <canvas id="live" role="img" aria-label="Live camera picture with the necklace"></canvas>
+      <svg id="outline" viewBox="0 0 300 400" aria-hidden="true"><path d="M150 62c-40 0-62 32-62 74 0 46 28 86 62 86s62-40 62-86c0-42-22-74-62-74Z"/><path d="M118 214v34c0 18-22 26-52 34-34 9-50 34-54 74M182 214v34c0 18 22 26 52 34 34 9 50 34 54 74"/></svg>
+      <p id="hint" class="hint" role="status" hidden></p>
+      <div id="idle" class="idle">
+        <button class="primary" id="startCam">Start camera</button>
+        <button id="startClip">Play sample video</button>
+      </div>
+    </div>
+    <div class="side">
+      <h2 id="name"></h2>
+      <p id="detail" class="quiet"></p>
+      <div class="strip" id="strip"></div>
+      <label>Higher or lower <output id="lowOut"></output><input type="range" id="low" min="-6" max="8" step="0.5" value="0"></label>
+      <div class="row">
+        <button id="save" disabled>Save picture</button>
+        <button id="stop" disabled>Stop</button>
+      </div>
+      <p class="error flat" id="error" role="alert" hidden></p>
+      <p class="privacy">The video stays on this device and is not saved or uploaded. The demo uses Google’s MediaPipe to follow your face and neck, and MediaPipe may send Google technical usage data, not your video.</p>
+    </div>
+  </section>
+
+  <section class="solid">
+    <div class="turntable" id="turntable"><p id="turnNote">Loading the 3D necklace…</p></div>
+    <div class="info">
+      <h2 id="solidName"></h2>
+      <p>This necklace is a 3D model at its real size. Drag to turn it. To look closer, click it and scroll, or pinch on a phone.</p>
+      <p>Live AR uses a flat photo today. With a model like this one for each piece, the necklace can turn with the customer and catch the light.</p>
+      <p class="quiet">Sample model, built in Blender from one museum photo, so its back and depth are our estimate.</p>
+    </div>
+  </section>
+
+  <section class="needs" aria-labelledby="needsTitle">
+    <h2 id="needsTitle">What we need to make live AR better</h2>
+    <p>The beta already follows the body live, and passes behind hair and hands. These are the next steps up.</p>
+    <table>
+      <thead><tr><th>What we need</th><th>What it improves</th><th>Who provides it</th></tr></thead>
+      <tbody>
+        <tr><td>A 3D model of each necklace, or the maker’s CAD file</td><td>The necklace looks right when the customer turns, and gold and stones catch the light</td><td>Shop or jewellery maker</td></tr>
+        <tr><td>Clear photos of each piece: front, back, both sides and close up</td><td>Used to build the 3D model when there is no CAD file</td><td>Shop</td></tr>
+        <tr><td>Exact length, width, thickness and weight</td><td>True size on the body, and a natural hang</td><td>Shop</td></tr>
+        <tr><td>3D body fitting</td><td>Works when the customer turns to the side</td><td>Development team</td></tr>
+        <tr><td>Finer hand and hair tracking</td><td>Cleaner edges when fingers touch the necklace or hair falls over it</td><td>Development team</td></tr>
+        <tr><td>Movement effects</td><td>The pendant swings a little as the customer moves</td><td>Development team</td></tr>
+        <tr><td>One iPhone and one mid-range Android phone for testing</td><td>Smooth video on the phones customers really use</td><td>Shop or development team</td></tr>
+        <tr><td>A secure web address (https)</td><td>Phone cameras open only on secure websites. Not needed while we show the demo on this computer</td><td>Development team</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<footer>
+  <p>Demo only: nothing is for sale. Necklace photos are public domain, from The Met Museum. Sample video from <a href="https://mixkit.co/free-stock-video/young-confident-woman-looking-into-camera-32007/" target="_blank" rel="noopener">Mixkit</a>.</p>
+</footer>
+<script type="module" src="./ar.js"></script>
+</body>
+</html>

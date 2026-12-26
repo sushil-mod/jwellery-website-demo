@@ -9,6 +9,10 @@
 <body>
 <header class="top">
   <strong>Necklace try-on</strong><span class="tag">Demo</span>
+  <nav class="versions" aria-label="Demo versions">
+    <a href="./index.html" aria-current="page">Version 1: Photo try&#8209;on</a>
+    <a id="other" href="./ar.html">Version 2: Live AR (beta)</a>
+  </nav>
   <span class="cart" aria-live="polite">Cart: <b id="cartCount">0</b></span>
 </header>
 
@@ -50,10 +54,10 @@
   <section id="stepCam" class="cam" hidden>
     <div class="camBox">
       <video id="video" playsinline muted></video>
-      <svg viewBox="0 0 300 400" aria-hidden="true"><path d="M150 62c-40 0-62 32-62 74 0 46 28 86 62 86s62-40 62-86c0-42-22-74-62-74Z"/><path d="M118 214v34c0 18-22 26-52 34-34 9-50 34-54 74M182 214v34c0 18 22 26 52 34 34 9 50 34 54 74"/></svg>
+      <svg id="outline" viewBox="0 0 300 400" aria-hidden="true"><path d="M150 62c-40 0-62 32-62 74 0 46 28 86 62 86s62-40 62-86c0-42-22-74-62-74Z"/><path d="M118 214v34c0 18-22 26-52 34-34 9-50 34-54 74M182 214v34c0 18 22 26 52 34 34 9 50 34 54 74"/></svg>
       <b id="count" hidden></b>
     </div>
-    <p>Line up your face and shoulders with the outline.</p>
+    <p id="camTip" role="status">Line up your face and shoulders with the outline.</p>
     <div class="row"><button id="camBack">Back</button><button class="primary" id="snap">Take photo</button></div>
   </section>
 
