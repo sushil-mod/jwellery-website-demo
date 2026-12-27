@@ -5,8 +5,8 @@
 //
 // Every frame: the chest is followed from the last frame by comparing the two pictures (fast and very steady).
 // In turn, a few times a second: body points, hair and clothes, and the face. They correct any drift.
-import { FilesetResolver, FaceLandmarker, PoseLandmarker, ImageSegmenter } from './vendor/vision_bundle.mjs';
-import { findTorso, findNeck, findShoulders, readable, boxBlur, makeCanvas, clamp, lerp, median, FACE_OVAL, IRIS_CM, EYES_CM, NOSE_CHIN_CM } from './engine.js';
+import { FaceLandmarker, PoseLandmarker, ImageSegmenter } from './vendor/vision_bundle.mjs';
+import { loadVision, findTorso, findNeck, findShoulders, readable, boxBlur, makeCanvas, clamp, lerp, median, FACE_OVAL, IRIS_CM, EYES_CM, NOSE_CHIN_CM } from './engine.js';
 import { createPainter } from './gl.js';
 
 const SMALL = 4;                // the chest is followed in a picture this many times smaller
@@ -27,7 +27,7 @@ class Steady {
 let shared;
 function load() {
   shared ??= (async () => {
-    const files = await FilesetResolver.forVisionTasks(new URL('./vendor/wasm', import.meta.url).href);
+    const files = await loadVision();
     const make = async (delegate) => {
       const base = (f) => ({ modelAssetPath: new URL(`./models/${f}`, import.meta.url).href, delegate });
       const [face, pose, seg] = await Promise.all([

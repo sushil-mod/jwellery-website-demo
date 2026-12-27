@@ -20,10 +20,23 @@ const MAX_TURN = 75 * Math.PI / 180;   // beyond this the chest is out of sight
 const FOLD_START = 17 * Math.PI / 180; // the camera looks slightly down on the shoulder, so the very top is not edge-on
 const FOLD_END = 80 * Math.PI / 180;   // angle where the rounded shoulder becomes the flatter chest
 
+// Each MediaPipe tool downloads the same big engine file for itself, so fetch it once here and give them all that copy.
+let vision;
+export function loadVision() {
+  vision ??= (async () => {
+    const files = await FilesetResolver.forVisionTasks(new URL('./vendor/wasm', import.meta.url).href);
+    const reply = await fetch(files.wasmBinaryPath);
+    if (!reply.ok) throw new Error(`Could not download ${files.wasmBinaryPath}`);
+    return { ...files, wasmBinaryPath: URL.createObjectURL(new Blob([await reply.blob()], { type: 'application/wasm' })) };
+  })();
+  vision.catch(() => { vision = undefined; });
+  return vision;
+}
+
 let tools;
 export function load() {
   tools ??= (async () => {
-    const files = await FilesetResolver.forVisionTasks(new URL('./vendor/wasm', import.meta.url).href);
+    const files = await loadVision();
     const base = (f) => ({ modelAssetPath: new URL(`./models/${f}`, import.meta.url).href, delegate: 'CPU' });
     const [face, pose, seg] = await Promise.all([
       FaceLandmarker.createFromOptions(files, { baseOptions: base('face_landmarker.task'), runningMode: 'IMAGE', numFaces: 1 }),

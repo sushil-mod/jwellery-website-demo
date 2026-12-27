@@ -31,7 +31,7 @@ for (const n of catalogue) {
 for (const m of models) {
   const b = document.createElement('button'), i = document.createElement('img');
   i.src = m.file; i.alt = m.alt; i.loading = 'lazy'; b.append(i);
-  b.onclick = async () => start(await loadImage(m.file)); $('models').append(b);
+  b.onclick = () => start(loadImage(m.file)); $('models').append(b);
   const a = document.createElement('a'); a.href = m.page; a.textContent = m.by; a.target = '_blank'; a.rel = 'noopener';
   if ($('credits').childNodes.length) $('credits').append(', '); $('credits').append(a);
 }
@@ -44,10 +44,14 @@ function step(name, error) {
   $('error').hidden = !error; $('error').textContent = error || '';
   if (name !== 'Cam') stopCam();
 }
-$('openTry').onclick = () => { step('Start'); $('dlg').showModal(); load().catch(() => {}); };
+// The model photos go first. The try-on files are far bigger and would hold them up.
+$('openTry').onclick = () => {
+  step('Start'); $('dlg').showModal();
+  Promise.allSettled(models.map((m) => loadImage(m.file))).then(load).catch(() => {});
+};
 $('closeTry').onclick = () => $('dlg').close();
 $('dlg').addEventListener('close', () => { stopCam(); job++; });
-$('again').onclick = () => step('Start');
+$('again').onclick = () => { job++; step('Start'); };
 
 $('useFile').onclick = () => $('file').click();
 $('file').onchange = async (e) => {
@@ -100,18 +104,27 @@ const TIPS = {
   side: 'You are standing sideways, so part of the necklace is out of sight. Face the camera to see all of it.',
   unsure: 'Your shoulders are hard to see in this photo, so the position is a best guess. Drag the necklace to adjust it, or use a photo that shows both shoulders.',
 };
-async function start(photo) {
-  const mine = ++job;
+function busy(text) { $('busy').hidden = !text; $('busyText').textContent = text || ''; $('save').disabled = !!text; }
+// The photo may still be downloading, so show the message straight away and wait for it here.
+async function start(source) {
+  const mine = ++job, c = $('out');
   step('View'); showProduct(); body = null; fit = { ...FIT }; syncSliders(); $('tip').hidden = true;
-  const c = $('out'), k = Math.min(1, 1400 / Math.max(photo.naturalWidth || photo.width, photo.naturalHeight || photo.height));
+  c.width = 300; c.height = 400; busy('Loading the photo…');
+  let photo;
+  try { photo = await source; } catch { if (mine === job) step('Start', 'That photo could not be loaded. Check your connection and try again.'); return; }
+  if (mine !== job) return;
+  const k = Math.min(1, 1400 / Math.max(photo.naturalWidth || photo.width, photo.naturalHeight || photo.height));
   c.width = (photo.naturalWidth || photo.width) * k; c.height = (photo.naturalHeight || photo.height) * k;
   c.getContext('2d').drawImage(photo, 0, 0, c.width, c.height);
-  $('busy').hidden = false; $('busyText').textContent = 'Finding your neckline…';
-  await new Promise((r) => setTimeout(r, 30));                       // let the photo appear first
+  busy('Getting the try-on ready. The first time can take a minute or two…');
   try {
+    await load();
+    if (mine !== job) return;
+    busy('Finding your neckline…');
+    await new Promise((r) => setTimeout(r, 30));                     // let the photo appear first
     const b = await analyse(photo);
     if (mine !== job) return;
-    body = b; await draw(); $('busy').hidden = true;
+    body = b; await draw(); busy('');
     $('tip').textContent = TIPS[b.note] || ''; $('tip').hidden = !b.note;
   } catch (e) {
     if (mine !== job) return;
