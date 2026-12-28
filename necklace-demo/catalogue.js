@@ -3,6 +3,8 @@
 //   contactY  row where the necklace meets the sides of the neck
 //   innerL/R  inner edges of the left and right strands on that row
 //   joinY     row where the two sides meet in the middle;  centerX  the middle column
+//   estimated (optional) true when nobody has measured the real piece yet; the page then says the size is an estimate
+//   credit    (optional) who the photo is from, when it is not The Met Museum; leave source out if there is no page to link
 //   model3d   (optional) a 3D file of the necklace, .glb at real size in metres; shown in the 3D view and ready for future AR
 const met = (n) => `https://www.metmuseum.org/art/collection/search/${n}`;
 export const catalogue = [
@@ -12,6 +14,7 @@ export const catalogue = [
   { id: 'ruby-pearl-v', name: 'Enamel and pearl V necklace', detail: 'Gold, precious stones, pearls, glass and enamel', size: '18 cm tall, 24 cm wide', heavy: true, source: met(446765), pxPerCm: 51.57, contactY: 217, centerX: 657, innerL: 203, innerR: 1088, joinY: 938 },
   { id: 'gold-bead-pendant', name: 'Gold bead strand with pendant', detail: 'Gold', size: '28 cm wide', heavy: false, source: met(446772), pxPerCm: 43.62, contactY: 321, centerX: 622, innerL: 156, innerR: 1145, joinY: 920, model3d: './assets/3d/gold-bead-pendant.glb' },
   { id: 'emerald-pearl', name: 'Emerald and pearl strands', detail: 'Gold, pearls and emeralds', size: '58 cm around', heavy: false, source: met(446748), pxPerCm: 68.56, contactY: 600, centerX: 666, innerL: 242, innerR: 1110, joinY: 1475 },
+  { id: 'pearl-fringe', name: 'Pearl fringe bridal necklace', detail: 'Antique gold tone, clear stones and pearl-look drops', size: 'About 25 cm wide, 29 cm tall (estimated)', heavy: true, estimated: true, credit: 'from the shop. Trial picture, size estimated from the photo.', pxPerCm: 54.6, contactY: 280, centerX: 701, innerL: 203, innerR: 1187, joinY: 745 },
 ].map((n) => ({ ...n, file: `./assets/necklaces/${n.id}.webp` }));
 
 const u = 'https://unsplash.com/photos/';

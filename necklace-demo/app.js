@@ -11,8 +11,8 @@ const LINE_UP = 'Line up your face and shoulders with the outline.';
 function showProduct() {
   $('pImg').src = item.file; $('pImg').alt = item.name;
   $('pName').textContent = item.name; $('pDetail').textContent = item.detail; $('pSize').textContent = item.size;
-  $('pSource').href = item.source; $('other').href = `./ar.html?n=${item.id}`;
-  $('vName').textContent = item.name; $('vSize').textContent = `${item.size}. Shown at its real size, estimated from your face.`;
+  $('pMet').hidden = !!item.credit; $('pCredit').hidden = !item.credit; $('pCredit').textContent = item.credit ? `Photo: ${item.credit}` : ''; if (item.source) $('pSource').href = item.source; $('other').href = `./ar.html?n=${item.id}`;
+  $('vName').textContent = item.name; $('vSize').textContent = item.estimated ? `${item.size}. The real piece has not been measured yet, so the size may be a little off.` : `${item.size}. Shown at its real size, estimated from your face.`;
   document.querySelectorAll('[data-id]').forEach((b) => {
     const on = b.dataset.id === item.id;
     b.setAttribute(b.classList.contains('card') ? 'aria-current' : 'aria-pressed', on);
@@ -26,7 +26,7 @@ function button(cls, n, label) {
 }
 for (const n of catalogue) {
   const c = button('card', n, true); c.onclick = () => { item = n; showProduct(); scrollTo({ top: 0, behavior: 'smooth' }); }; $('grid').append(c);
-  const s = button('', n, false); s.onclick = () => { item = n; fit = { ...FIT }; showProduct(); draw(); }; $('strip').append(s);
+  const s = button('', n, false); s.onclick = () => { item = n; fit = { ...FIT }; showProduct(); syncSliders(); draw(); }; $('strip').append(s);
 }
 for (const m of models) {
   const b = document.createElement('button'), i = document.createElement('img');
@@ -151,7 +151,7 @@ function paint(n) {
 }
 function syncSliders() {
   $('size').value = Math.round(fit.scale * 100); $('turn').value = fit.angle;
-  $('sizeOut').textContent = Math.round(fit.scale * 100) === 100 ? 'Real size' : `${Math.round(fit.scale * 100)}%`;
+  $('sizeOut').textContent = Math.round(fit.scale * 100) === 100 ? (item.estimated ? 'Estimated size' : 'Real size') : `${Math.round(fit.scale * 100)}%`;
   $('turnOut').textContent = `${Number(fit.angle).toFixed(0)}°`;
 }
 const change = (o) => { Object.assign(fit, o); fit.scale = Math.min(1.5, Math.max(0.6, fit.scale)); fit.x = Math.min(14, Math.max(-14, fit.x)); fit.y = Math.min(16, Math.max(-10, fit.y)); syncSliders(); moving = true; draw(); };

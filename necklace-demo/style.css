@@ -121,7 +121,7 @@ td:first-child { font-weight: 600; width: 36%; } td:last-child { width: 22%; pad
   .view { grid-template-columns: 1fr; }
   .stage { height: 56dvh; }
   .panel { max-height: none; padding: 14px 16px 24px; }
-  .strip { grid-template-columns: repeat(6, 74px); overflow-x: auto; padding-bottom: 4px; }
+  .strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 74px; overflow-x: auto; padding-bottom: 4px; }
   .strip button { height: 74px; } .strip img { max-height: 56px; }
   .models { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

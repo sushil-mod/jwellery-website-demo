@@ -40,4 +40,4 @@ The gold bead model was made in Blender from one museum photo. Its back and dept
 - A neckline is used to find the middle of the chest only when both sides match. One-shoulder tops, saris and scarves are ignored.
 - The camera only works on `localhost` or an `https://` address.
 - Photos stay in the browser. MediaPipe may send technical usage data to Google.
-- Necklace photos: The Met Museum, public domain. Model photos: Unsplash licence. Sample video: [Mixkit](https://mixkit.co/free-stock-video/young-confident-woman-looking-into-camera-32007/), free licence. Replace them before going live.
+- Necklace photos: The Met Museum, public domain, except `pearl-fringe`, which is the shop's own trial photo (size estimated, replace it when the studio photo and measurements arrive). Model photos: Unsplash licence. Sample video: [Mixkit](https://mixkit.co/free-stock-video/young-confident-woman-looking-into-camera-32007/), free licence. Replace them before going live.
