@@ -1,8 +1,8 @@
 // Draws the necklace on the graphics chip, fast enough for live video. Same steps as fold() and render() in engine.js:
-//   1. bend   the necklace over the shoulders and down the chest, hidden behind hair and chin
+//   1. bend   the necklace over the shoulders and down the chest, hidden behind hair and chin. A choker is rolled round the neck instead (wrap)
 //   2. shade  a soft shadow underneath it
 //   3. join   video + shadow + necklace
-import { plan, source, SHAPE } from './engine.js';
+import { plan, planWrap, source, SHAPE } from './engine.js';
 
 const VERT = `#version 300 es
 void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
@@ -14,7 +14,7 @@ uniform float ppc;                 // pixels per centimetre
 uniform sampler2D mask, line;      // r: background, g: hair, b: face, a: skin;  line: height of the shoulder outline in every column
 uniform vec4 maskBox;
 uniform vec2 neckEdge;             // left and right side of the neck
-uniform float turnBy;
+uniform float turnBy, proud;        // proud: 1 for a choker, which stands off the neck and may cover a little background
 uniform vec2 oval[36];
 uniform vec4 hands[4]; uniform float thick[4];   // forearms and hands in front of the body
 float ease(float t) { t = clamp(t, 0., 1.); return t * t * (3. - 2. * t); }
@@ -23,7 +23,7 @@ vec4 maskAt(vec2 p) { vec2 t = (p - maskBox.xy) / maskBox.zw; return any(lessTha
 // 1 where a necklace may show: on skin and clothes, not over hair, face or background.
 float allowed(vec2 p) {
   vec4 m = maskAt(p);
-  float a = clamp((1. - m.r - m.g - .3) / .4, 0., 1.), y = edgeAt(floor(p.x));
+  float a = max(proud, clamp((1. - m.r - m.g - .3) / .4, 0., 1.)), y = edgeAt(floor(p.x));
   vec2 wide = vec2(-turnBy > .6 ? -1.5 : 9., turnBy > .6 ? -1.5 : 9.) * ppc;
   if (p.x > neckEdge.x - wide.x && p.x < neckEdge.y + wide.y && p.y > y - ppc * .4 && p.y < y + ppc * .8) { vec4 b = maskAt(vec2(p.x, y + ppc)); if (1. - b.r - b.b > .5) a = 1.; }
   a *= 1. - clamp((m.g - .3) / .4, 0., 1.);
@@ -97,6 +97,29 @@ void main() {
   o = c * seen * clamp(d - corner + .5, 0., 1.) * allowed(p);
 }`;
 
+const WRAP = `${COMMON}
+uniform sampler2D necklace, light;
+uniform vec2 texSize;
+uniform vec4 lightBox;
+uniform float s, r, dip, cx, cy, midX, midY, sn, cs, gain;
+out vec4 o;
+void main() {
+  o = vec4(0.);
+  vec2 p = gl_FragCoord.xy, D = p - vec2(cx, cy), P = vec2(D.x * cs + D.y * sn, D.y * cs - D.x * sn);
+  float rim = clamp(r - abs(P.x) + .5, 0., 1.);
+  if (rim <= 0.) return;
+  float q = clamp(P.x / r, -.998, .998), face = sqrt(1. - q * q), a = asin(q) - turnBy, wide = 1. / face;
+  vec2 k = 1. / (s * texSize), at = vec2(midX * s + a * r, midY * s + P.y + dip * (1. - cos(a)));
+  if (any(lessThan(at, vec2(0.))) || any(greaterThan(at * k, vec2(1.)))) return;
+  int taps = int(clamp(ceil(wide), 1., 12.));
+  vec4 c = vec4(0.);
+  for (int i = 0; i < taps; i++) c += textureGrad(necklace, (at + vec2(((float(i) + .5) / float(taps) - .5) * wide, 0.)) * k, vec2(max(1., wide / float(taps)) * k.x, 0.), vec2(0., k.y));
+  c /= float(taps);
+  if (c.a < .004) return;
+  c.rgb *= (.5 + .5 * sqrt(face)) * min(1., texture(light, (p - lightBox.xy) / lightBox.zw).r * 1.3 * gain);
+  o = c * rim * allowed(p);
+}`;
+
 const SHADE = `#version 300 es
 precision highp float;
 uniform sampler2D layer; uniform vec2 size; uniform float ppc; uniform vec2 px;
@@ -139,7 +162,7 @@ export function createPainter(canvas) {
     for (let i = 0; i < count; i++) { const u = gl.getActiveUniform(p, i), name = u.name.replace('[0]', ''); at[name] = { loc: gl.getUniformLocation(p, u.name), type: u.type }; }
     return { p, at };
   };
-  const bend = program(BEND), shade = program(SHADE), join = program(JOIN);
+  const bend = program(BEND), wrap = program(WRAP), shade = program(SHADE), join = program(JOIN);
   const texture = (filter = gl.LINEAR, min = filter) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
@@ -189,7 +212,7 @@ export function createPainter(canvas) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.video); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, photo);
     if (!body || !item?.image || show <= 0) return pass(join, null, W, H, { size: [W, H], show: 0 }, tex);
 
-    const { mask, light, neck, shoulders, torso, pxPerCm: ppc } = body, item3 = necklace(item), q = plan(item, body, item3.src, adj);
+    const { mask, light, neck, shoulders, torso, pxPerCm: ppc } = body, item3 = necklace(item), q = item.wrap ? planWrap(item, body, adj) : plan(item, body, item3.src, adj);
     if (maskOf !== mask.m) {
       const [bg, hair, skin, face] = mask.m, px = mask.bytes ??= new Uint8Array(bg.w * bg.h * 4);
       for (let i = 0, j = 0; i < bg.d.length; i++, j += 4) { px[j] = bg.d[i] * 255; px[j + 1] = hair.d[i] * 255; px[j + 2] = face.d[i] * 255; px[j + 3] = skin.d[i] * 255; }
@@ -202,8 +225,8 @@ export function createPainter(canvas) {
 
     const hands = [0, 1, 2, 3].map((i) => body.hands?.[i] ?? [0, 0, 0, 0, 0]);
     const shared = { size: [W, H], ppc, maskBox: [mask.x0, mask.y0, mask.w, mask.h], neckEdge: [neck.l.x, neck.r.x], turnBy: q.turn, oval: body.oval.flatMap((p) => [p.x, p.y]), hands: hands.flatMap((v) => v.slice(0, 4)), thick: hands.map((v) => v[4]) };
-    pass(bend, target.layer, W, H, {
-      ...shared, ...q, sn: q.sin, cs: q.cos, blendBy: q.blend, texSize: [item.image.naturalWidth || item.image.width, item.image.naturalHeight || item.image.height], neck: [neck.cx, shoulders.base],
+    pass(item.wrap ? wrap : bend, target.layer, W, H, {
+      ...shared, ...q, proud: item.wrap ? 1 : 0, sn: q.sin, cs: q.cos, blendBy: q.blend, texSize: [item.image.naturalWidth || item.image.width, item.image.naturalHeight || item.image.height], neck: [neck.cx, shoulders.base],
       lightBox: [light.x, light.y, light.s, light.s], gain: light.gain, lean: torso.lean, nudgeBy: torso.nudge?.by ?? 0, nudgeDepth: torso.nudge?.depth ?? 1,
     }, { necklace: item3.t, light: tex.light, mask: tex.mask, line: tex.line });
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.layer); gl.generateMipmap(gl.TEXTURE_2D);

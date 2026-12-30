@@ -26,6 +26,7 @@
       <button class="primary" id="openTry">Try it on</button>
       <button id="pCart">Add to cart</button>
     </div>
+    <p class="quiet">In the try-on you can also layer up to 3 necklaces and add earrings<span data-nose hidden> and a nose ring</span> (trial).</p>
     <p class="quiet"><span id="pMet">Photo and size: <a id="pSource" target="_blank" rel="noopener">The Met Museum, open access</a></span><span id="pCredit" hidden></span></p>
   </div>
 </main>
@@ -35,12 +36,12 @@
   <div class="grid" id="grid"></div>
 </section>
 
-<dialog id="dlg" aria-label="Try on a necklace">
+<dialog id="dlg" aria-label="Try on jewellery">
   <button class="x" id="closeTry" aria-label="Close">×</button>
 
   <section id="stepStart" class="start">
     <h2>See it on you</h2>
-    <p>Face the camera with your neck and shoulders showing. Tie long hair back for the best result.</p>
+    <p>Face the camera with your neck and shoulders showing. Tie long hair back so your ears show, and take off your own jewellery.</p>
     <div class="row">
       <button class="primary" id="useCam">Use my camera</button>
       <button id="useFile">Upload a photo</button>
@@ -63,17 +64,24 @@
 
   <section id="stepView" class="view" hidden>
     <div class="stage" id="stage">
-      <canvas id="out" tabindex="0" role="img" aria-label="Your photo with the necklace. Drag to move it. Arrow keys also move it."></canvas>
+      <canvas id="out" tabindex="0" role="img" aria-label="Your photo with the jewellery. Drag a piece to move it. Arrow keys move the chosen piece."></canvas>
       <div class="busy" id="busy"><span id="busyText">Finding your neckline…</span></div>
     </div>
     <div class="panel">
       <h2 id="vName"></h2>
       <p id="vSize" class="quiet"></p>
       <p id="tip" class="tip" role="status" hidden></p>
+      <div class="tabs" id="tabs" role="group" aria-label="Kind of jewellery">
+        <button data-tab="neck">Necklaces</button><button data-tab="ear">Earrings</button><button data-tab="nose" data-nose hidden>Nose</button>
+      </div>
       <div class="strip" id="strip"></div>
+      <label class="check" id="layerBox"><input type="checkbox" id="layer"> Layer up to 3 necklaces</label>
+      <label class="check" id="hairBox"><input type="checkbox" id="overHair"> Show earrings even where hair covers the ear</label>
+      <button id="nostril">Move to the other nostril</button>
+      <div class="wearing" id="wearingBox"><h3>Wearing</h3><p class="quiet" id="orderNote">Drag to change the order. The top one sits highest and in front.</p><ul id="wearing"></ul><button id="autoOrder">Use automatic order</button></div>
       <label>Size <output id="sizeOut"></output><input type="range" id="size" min="60" max="150" step="1"></label>
       <label>Turn <output id="turnOut"></output><input type="range" id="turn" min="-20" max="20" step="0.5"></label>
-      <p class="quiet">Drag the necklace to move it. Pinch or scroll to resize.</p>
+      <p class="quiet">Tap a piece to choose it, then drag to move it. Pinch or scroll to resize.</p>
       <div class="row">
         <button id="reset">Reset fit</button>
         <button id="before">Hold to compare</button>
@@ -88,7 +96,7 @@
 </dialog>
 
 <footer>
-  <p>Demo only: nothing is for sale. Necklace photos are public domain, from The Met Museum, except the pearl fringe necklace, which is the shop’s own photo. Model photos are from Unsplash: <span id="credits"></span>. <a href="./compare.html">See every necklace on every model</a>.</p>
+  <p>Demo only: nothing is for sale. Necklace photos are public domain, from The Met Museum, except the pearl fringe necklace, which is the shop’s own photo. The earring<span data-nose hidden> and nose ring</span> photos are also from The Met Museum; the jhumka photo is black and white, so its gold colour is added. Model photos are from Unsplash: <span id="credits"></span>. <a href="./compare.html">See every necklace on every model</a>, or <a href="./compare.html?looks">layered and bridal looks</a>.</p>
 </footer>
 <script type="module" src="./app.js"></script>
 </body>
