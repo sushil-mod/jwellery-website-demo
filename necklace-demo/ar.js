@@ -10,7 +10,7 @@ const adjust = { x: 0, y: 0, scale: 1, angle: 0 }, frame = document.createElemen
 // ---------- necklaces ----------
 for (const n of catalogue) {
   const b = document.createElement('button'), i = document.createElement('img');
-  i.src = n.file; i.alt = n.name; b.append(i); b.dataset.id = n.id;
+  i.src = n.thumb; i.alt = n.name; b.append(i); b.dataset.id = n.id;
   if (n.model3d) { const t = document.createElement('span'); t.className = 'badge'; t.textContent = '3D'; b.append(t); }
   b.onclick = () => choose(n); $('strip').append(b);
 }

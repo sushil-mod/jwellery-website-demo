@@ -1,6 +1,7 @@
 // Necklace try-on engine. Everything here runs in the browser; the photo is never uploaded.
 //   analyse(photo)            -> finds the face, neck, shoulders and hair, and the photo's real-world scale
 //   render(canvas, body, n)   -> draws necklace n on the neck at its real size
+//   arrange(list), renderLayers(canvas, body, list)   -> the same for several necklaces worn together
 // The live camera mode (live.js, gl.js) uses the same body reading and the same necklace maths from this file.
 import { FilesetResolver, FaceLandmarker, PoseLandmarker, ImageSegmenter } from './vendor/vision_bundle.mjs';
 
@@ -15,6 +16,9 @@ const PIT_CM = 6;               // how far the pit of the neck is in front of th
 const CHEST_CM = 5;             // how much further forward the chest gets below that
 const NECK_ROUND_CM = 6.5;      // how rounded the body is, side to side: tight around the neck...
 const CHEST_ROUND_CM = 15;      // ...and flatter across the chest
+const CHOKER_OFF_CM = 0.3;      // a choker stands this far off the skin
+const CHOKER_FRONT_CM = 0.6;    // in front, the middle of its band is this far below the point where neck and shoulder meet
+const CHOKER_TILT = 18 * Math.PI / 180;   // a choker sits lower in front than at the sides
 const SHOULDERS_CM = 26;        // distance between the two shoulder joints, adult average
 const MAX_TURN = 75 * Math.PI / 180;   // beyond this the chest is out of sight
 const FOLD_START = 17 * Math.PI / 180; // the camera looks slightly down on the shoulder, so the very top is not edge-on
@@ -100,9 +104,9 @@ export async function analyse(source) {
   const light = lighting(pctx, mask, neck, pxPerCm, W, H);
   const shoulders = findShoulders(mask, neck, sL, sR, chin, pxPerCm, W);
   readNeckline(pctx, mask, { W, H, pxPerCm, neck, shoulders, torso });
-  const allow = allowMask(mask, f, W, H, pxPerCm, neck, shoulders, torso.turn);
+  const allow = allowMask(mask, f, W, H, pxPerCm, neck, shoulders, torso.turn), proud = allowMask(mask, f, W, H, pxPerCm, neck, shoulders, torso.turn, true);
 
-  return { photo, W, H, mask, oval: FACE_OVAL.map(P), pxPerCm, rulers, chin, jaw, sL, sR, mid, neck, shoulders, torso, light, allow, note: torso.seen ? Math.abs(torso.turn) > Math.PI / 3 ? 'side' : null : 'unsure' };
+  return { photo, W, H, mask, points: f.map((_, i) => P(i)), oval: FACE_OVAL.map(P), pxPerCm, rulers, chin, jaw, sL, sR, mid, neck, shoulders, torso, light, allow, proud, note: torso.seen ? Math.abs(torso.turn) > Math.PI / 3 ? 'side' : null : 'unsure' };
 }
 
 const mirrored = (img) => {
@@ -405,10 +409,11 @@ export function boxBlur(a, n, r) {
 }
 
 // White where a necklace may show: on skin and clothes, never over hair, face or background.
-function allowMask(mask, f, W, H, ppc, neck, shoulders, turn) {
+// proud: for a choker, which stands off the neck all the way round and so may cover a little background too.
+function allowMask(mask, f, W, H, ppc, neck, shoulders, turn, proud = false) {
   const { w, h } = mask.m[0], c = makeCanvas(w, h), g = c.getContext('2d'), im = g.createImageData(w, h);
   const [bg, hair] = mask.m;
-  for (let i = 0; i < w * h; i++) { im.data[i * 4 + 3] = 255 * clamp((1 - bg.d[i] - hair.d[i] - 0.3) / 0.4, 0, 1); }
+  for (let i = 0; i < w * h; i++) { im.data[i * 4 + 3] = proud ? 255 : 255 * clamp((1 - bg.d[i] - hair.d[i] - 0.3) / 0.4, 0, 1); }
   g.putImageData(im, 0, 0);
   const out = makeCanvas(W, H), o = out.getContext('2d');
   o.imageSmoothingQuality = 'high';
@@ -431,31 +436,107 @@ function allowMask(mask, f, W, H, ppc, neck, shoulders, turn) {
 export const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 
 // adj: { x, y } offset in cm, scale (1 = real size), angle in degrees
-export function render(canvas, body, n, adj = {}) {
-  const { W, H, pxPerCm: ppc, light } = body;
+export function render(canvas, body, n, adj = {}) { renderLayers(canvas, body, n ? [{ n, adj }] : []); }
+
+// Several necklaces at once: list = [{ n, adj }], the shortest first. The longest is drawn first, so shorter ones lie on top of it.
+export function renderLayers(canvas, body, list) {
+  const { W, H } = body;
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   const ctx = canvas.getContext('2d');
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(body.photo, 0, 0);
-  if (!n) return;
+  for (const { n, adj } of [...list].reverse()) {
+    const { layer, shadows } = piece(body, n, adj);
+    ctx.globalCompositeOperation = 'multiply';
+    for (const s of shadows) { ctx.globalAlpha = s.a; ctx.drawImage(s.c, 0, 0); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(layer, 0, 0);
+  }
+}
 
-  const layer = fold(n, body, adj), l = layer.getContext('2d');
+// One necklace bent, lit and masked, with its shadows. Kept until its fit changes, so only the piece being moved is worked out again.
+export function piece(body, n, adj = {}) {
+  const { W, H, pxPerCm: ppc, light } = body, key = [adj.x ?? 0, adj.y ?? 0, adj.scale ?? 1, adj.angle ?? 0].join();
+  body.pieces ??= new Map();
+  const old = body.pieces.get(n.id);
+  if (old?.key === key) return old;
+  const layer = (n.wrap ? ring : fold)(n, body, adj), l = layer.getContext('2d');
   relight(l, light, W, H, ppc);
   l.globalCompositeOperation = 'destination-in';
-  l.drawImage(body.allow, 0, 0);
-
+  l.drawImage(n.wrap ? body.proud : body.allow, 0, 0);
   // Two shadows: a tight one where metal touches skin, and a wide soft one.
-  for (const [blur, dx, dy, a] of [[0.16, 0.05, 0.14, 0.55], [0.7, 0.1, 0.45, 0.32]]) {
-    const s = softShadow(layer, blur * ppc);
-    ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = a;
-    const sh = makeCanvas(W, H), q = sh.getContext('2d');
+  const shadows = [[0.16, 0.05, 0.14, 0.55], [0.7, 0.1, 0.45, 0.32]].map(([blur, dx, dy, a]) => {
+    const c = makeCanvas(W, H), q = c.getContext('2d');
     q.imageSmoothingQuality = 'high';
-    q.drawImage(s, dx * ppc, dy * ppc, W, H);
+    q.drawImage(softShadow(layer, blur * ppc), dx * ppc, dy * ppc, W, H);
     q.globalCompositeOperation = 'destination-in'; q.drawImage(body.allow, 0, 0);
-    ctx.drawImage(sh, 0, 0);
+    return { c, a };
+  });
+  const now = { key, layer, shadows };
+  body.pieces.set(n.id, now);
+  return now;
+}
+
+// ---------- layering ----------
+const COLUMNS_CM = [0, 2.5, 4.5];       // where to compare two necklaces, sideways from the middle
+const LAYER_GAP_CM = [-0.5, 1.4, 1.9];  // space to leave between them there. In the middle a pendant may overlap the next piece a little
+const MAX_DROP_CM = 10;
+
+// Where a necklace starts and ends below the neck, in cm, at each of those columns, once it is worn on an average neck.
+export function band(n) {
+  if (n.band) return n.band;
+  if (n.wrap) return n.band = chokerBand(n);
+  const k = Math.min(1, 500 / n.image.height), c = shrink(n.image, k), w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, ppc = n.pxPerCm * k;
+  const cx = n.centerX * k, y0 = n.contactY * k, join = (n.joinY - n.contactY) / n.pxPerCm, hw = (n.innerR - n.innerL) / 2 / n.pxPerCm, fit = NECK_CM / 2 + REST_CM;
+  const len = Math.sqrt(Math.max(join * join + hw * hw - fit * fit, (0.72 * join) ** 2));   // same rule as in plan()
+  const out = COLUMNS_CM.map(() => ({ from: Infinity, to: -Infinity }));
+  for (let y = Math.ceil(y0); y < h; y++) {
+    const v = (y - y0) / ppc, t = Math.min(1, v / join), push = (fit - hw) * (1 - t ** 1.5) ** 1.3, down = v < join ? v * len / join : len + v - join;
+    out.forEach((b, i) => {
+      const m = COLUMNS_CM[i] - push;
+      if (m >= 0) for (const side of [-1, 1]) {
+        const x = Math.round(cx + side * m * ppc);
+        if (x >= 0 && x < w && d[(y * w + x) * 4 + 3] > 120) { b.from = Math.min(b.from, down); b.to = Math.max(b.to, down); }
+      }
+    });
   }
-  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(layer, 0, 0);
+  return n.band = out.map((b) => b.from < b.to ? b : { from: len, to: len });
+}
+
+// The same for a choker, which goes round the neck. Measured along the body, like the others.
+function chokerBand(n) {
+  const w = n.image.width, h = n.image.height, k = n.pxPerCm, d = shrink(n.image, 1).getContext('2d').getImageData(0, 0, w, h).data, r = NECK_CM / 2 + CHOKER_OFF_CM;
+  const along = (v) => v <= 0 ? v : v < DOWN ? FOLD_CM * (Math.acos(Math.cos(FOLD_START) - v / FOLD_CM) - FOLD_START) : FOLD_CM * (FOLD_END - FOLD_START) + (v - DOWN) / Math.sin(FOLD_END);
+  return COLUMNS_CM.map((m) => {
+    const a = Math.asin(m / r), up = r * Math.sin(CHOKER_TILT) * (1 - Math.cos(a)); let top = h, end = 0;
+    for (const side of [-1, 1]) for (let x = Math.round(n.centerX + (side * a * r - 0.5) * k), to = x + k; x < to; x++) for (let y = 0; y < h; y++) if (d[(y * w + x) * 4 + 3] > 120) { top = Math.min(top, y); end = Math.max(end, y); }
+    const at = (y) => along(CHOKER_FRONT_CM - up + (y - n.midY) / k);
+    return { from: at(top), to: at(end) };
+  });
+}
+
+// Puts necklaces in order, shortest first, and works out how much lower each one must hang so that they do not cover each other.
+// Gives [{ n, y, tight }], y in cm. tight: there was not enough chain to clear the piece above it.
+// keep: necklaces whose order the shopper chose, top one first. That order stays, and any others go where they fit best.
+// A choker is tied round the neck, so it always comes before necklaces that hang.
+export function arrange(list, keep = []) {
+  if (list.length < 2) return list.map((n) => ({ n, y: 0, tight: false }));
+  const orders = (a) => a.length < 2 ? [a] : a.flatMap((v, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [v, ...r]));
+  const chokersFirst = (o) => [...o.filter((n) => n.wrap), ...o.filter((n) => !n.wrap)];
+  const chosen = chokersFirst(keep.filter((n) => list.includes(n))), follows = (o) => chosen.every((n, i) => !i || o.indexOf(chosen[i - 1]) < o.indexOf(n)) && o.every((n, i) => !i || !n.wrap || o[i - 1].wrap);
+  let best = null;
+  for (const order of orders(list).filter(follows)) {
+    const out = []; let cost = 0;
+    for (const n of order) {
+      const b = band(n), chain = Math.min(MAX_DROP_CM, n.spare ?? n.contactY / n.pxPerCm - 1.5), above = out[out.length - 1];
+      const [mid, near, wide] = b.map((v, i) => above ? above.y + band(above.n)[i].to - v.from + LAYER_GAP_CM[i] : 0);
+      const need = Math.max(0, mid, near, Math.min(wide, Math.max(mid, near) + 1.5));   // out at the sides a long strand may pass under a shorter one
+      out.push({ n, y: Math.min(need, chain), tight: need > chain + 0.8 });
+      cost += need + 4 * Math.max(0, need - chain) + (above ? 2 * Math.max(0, band(above.n)[0].from - b[0].from) : 0);   // a collar belongs above a long strand
+    }
+    if (!best || cost < best.cost - 1e-6) best = { cost, out };
+  }
+  return best.out;
 }
 
 // Works out how a flat-laid necklace bends over the shoulders and down the chest.
@@ -559,6 +640,45 @@ function fold(n, body, adj) {
   return layer;
 }
 
+// How a choker goes round the neck: its flat picture is rolled round an upright tube that is tipped a little forward.
+export function planWrap(n, body, { x = 0, y = 0, scale = 1, angle = 0 } = {}) {
+  const { pxPerCm: ppc, neck, chin, torso } = body, s = ppc * scale / n.pxPerCm, r = neck.half + CHOKER_OFF_CM * ppc;
+  const a = Math.atan2(neck.r.y - neck.l.y, neck.r.x - neck.l.x) + angle * Math.PI / 180;
+  const front = Math.max(neck.cy + CHOKER_FRONT_CM * ppc, chin.y + 0.3 * ppc + n.midY * s);   // leave room under the chin
+  return { s, r, dip: r * Math.sin(CHOKER_TILT), turn: torso.turn, cx: neck.cx + x * ppc, cy: front + y * ppc, midX: n.centerX, midY: n.midY, sin: Math.sin(a), cos: Math.cos(a) };
+}
+
+// Draws a choker, one picture point at a time. gl.js holds the same steps for the graphics chip.
+function ring(n, body, adj) {
+  const { W, H, pxPerCm: ppc } = body, { s, r, dip, turn, cx, cy, midX, midY, sin, cos } = planWrap(n, body, adj), { Q, w: sw, h: sh, d: px } = source(n, ppc * (adj.scale ?? 1));
+  const layer = makeCanvas(W, H), g = layer.getContext('2d'), up = midY * s + 2 * dip, down = n.image.height * s - midY * s, tip = Math.abs(sin) * (r + Math.max(up, down));
+  const x0 = clamp(Math.floor(cx - r - tip - 1), 0, W), x1 = clamp(Math.ceil(cx + r + tip + 1), 0, W), y0 = clamp(Math.floor(cy - up - tip), 0, H), y1 = clamp(Math.ceil(cy + down + tip), 0, H);
+  if (x1 <= x0 || y1 <= y0) return layer;
+  const out = g.createImageData(x1 - x0, y1 - y0), o = out.data;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const dx = x + 0.5 - cx, dy = y + 0.5 - cy, X = dx * cos + dy * sin, Y = dy * cos - dx * sin, rim = clamp(r - Math.abs(X) + 0.5, 0, 1);
+    if (!rim) continue;
+    const q = clamp(X / r, -0.998, 0.998), face = Math.sqrt(1 - q * q), a = Math.asin(q) - turn;   // face: 1 towards the camera, 0 edge-on
+    const u = (midX * s + a * r) * Q - 0.5, v = (midY * s + Y + dip * (1 - Math.cos(a))) * Q - 0.5, iy = Math.floor(v), fy = v - iy;
+    if (iy < 0 || iy >= sh - 1) continue;
+    const wide = Q / face, taps = clamp(Math.ceil(wide), 1, 16);
+    let cr = 0, cg = 0, cb = 0, ca = 0;
+    for (let i = 0; i < taps; i++) {                   // average the columns squeezed into this pixel
+      const p = u + ((i + 0.5) / taps - 0.5) * wide, ix = Math.floor(p), fx = p - ix;
+      if (ix < 0 || ix >= sw - 1) continue;
+      for (let c = 0; c < 4; c++) {
+        const j = ((iy + (c >> 1)) * sw + ix + (c & 1)) * 4, k = ((c & 1) ? fx : 1 - fx) * ((c >> 1) ? fy : 1 - fy) * px[j + 3];
+        cr += k * px[j]; cg += k * px[j + 1]; cb += k * px[j + 2]; ca += k;
+      }
+    }
+    if (ca < 1) continue;
+    const shade = 0.5 + 0.5 * Math.sqrt(face), e = ((y - y0) * (x1 - x0) + x - x0) * 4;
+    o[e] = cr / ca * shade; o[e + 1] = cg / ca * shade; o[e + 2] = cb / ca * shade; o[e + 3] = ca / taps * rim;
+  }
+  g.putImageData(out, x0, y0);
+  return layer;
+}
+
 // The necklace picture at drawing size, plus where the inner edge of each strand sits on every row.
 export function source(n, pxPerCm) {
   const key = pxPerCm.toFixed(3);
@@ -575,7 +695,7 @@ export function source(n, pxPerCm) {
   return n.cache = { key, at: pxPerCm, Q, w, h, d, inL: scan(-1), inR: scan(1) };
 }
 
-function shrink(img, s) {                              // halve repeatedly for a clean small image
+export function shrink(img, s) {                              // halve repeatedly for a clean small image
   let w = img.width, h = img.height, src = img;
   const W = Math.max(1, Math.round(w * s)), H = Math.max(1, Math.round(h * s));
   while (w / 2 > W) {
@@ -598,7 +718,7 @@ function relight(l, light, W, H) {
   l.globalCompositeOperation = 'source-over';
 }
 
-function softShadow(layer, blurPx) {                   // small-canvas blur, works on phones without ctx.filter
+export function softShadow(layer, blurPx) {                   // small-canvas blur, works on phones without ctx.filter
   const k = clamp(2 / blurPx, 0.04, 1), w = Math.max(8, Math.round(layer.width * k)), h = Math.max(8, Math.round(layer.height * k));
   const c = makeCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high'; g.drawImage(layer, 0, 0, w, h);

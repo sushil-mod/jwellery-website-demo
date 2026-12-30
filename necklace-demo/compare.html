@@ -2,21 +2,31 @@
 <style>body{margin:16px;font:14px system-ui;background:#fff;color:#1d1a1b}#g{display:grid;gap:6px}canvas{width:100%;display:block}p{margin:0 0 12px}</style>
 <p id="s">Working…</p><div id="g"></div>
 <script type="module">
-import { analyse, render, loadImage, centreLine } from './engine.js';
-import { catalogue, models } from './catalogue.js';
+import { analyse, render, renderLayers, arrange, loadImage, centreLine } from './engine.js';
+import { readHead, drawEarrings, drawNose } from './jewels.js';
+import { catalogue, earrings, noses, showNose, models } from './catalogue.js';
+// ?looks shows these instead of single necklaces: [necklaces, earrings, nose piece]. Nose pieces are left out while showNose in catalogue.js is off
+const LOOKS = [[['ruby-gold-bib', 'kundan-bridal'], 'jhumka', 'nath-chain'], [['gold-collar', 'emerald-pearl'], 'jhumka', 'flower-pin'], [['gold-collar', 'kundan-bridal'], 'green-bead', 'nath'], [['ruby-gold-bib', 'gold-bead-pendant', 'kundan-bridal'], 'jhumka', null], [['gold-collar', 'pearl-fringe'], 'green-bead', 'flower-pin'], [['flower-choker', 'kundan-bridal'], 'jhumka', null], [['teardrop-choker', 'pearl-fringe'], 'green-bead', null]];
+const find = (list, id) => list.find((n) => n.id === id), get = async (o) => { o.image ??= await loadImage(o.file); };
 const q = new URLSearchParams(location.search), pick = (l, k) => q.get(k) ? l.filter((_, i) => q.get(k).split(',').includes(String(i))) : l;
-const N = pick(catalogue, 'n'), M = pick(models, 'm'), g = document.getElementById('g'), s = document.getElementById('s');
+const looks = q.has('looks'), N = looks ? pick(LOOKS, 'n') : pick(catalogue, 'n'), M = pick(models, 'm'), g = document.getElementById('g'), s = document.getElementById('s');
 g.style.gridTemplateColumns = `repeat(${N.length},1fr)`;
-await Promise.all(N.map(async (n) => { n.image = await loadImage(n.file); }));
+await Promise.all((looks ? [...catalogue, ...earrings.flatMap((e) => [e.l, e.r]), ...noses, ...noses.flatMap((n) => n.chain ?? [])] : N).map(get));
+function drawLook(c, b, [necks, ear, nose]) {
+  renderLayers(c, b, arrange(necks.map((id) => find(catalogue, id))).map(({ n, y }) => ({ n, adj: { y } })));
+  if (ear) drawEarrings(c.getContext('2d'), b, find(earrings, ear), {}, q.has('all'));
+  if (nose && showNose) drawNose(c.getContext('2d'), b, find(noses, nose));
+}
 window.info = [];
 for (const m of M) {
   const t = performance.now();
   try {
     const b = await analyse(await loadImage(m.file)), t1 = performance.now();
+    if (looks) await readHead(b);
     for (const n of N) {
-      const full = document.createElement('canvas'); render(full, b, n);
-      const zoom = q.has('zoom'), cw = zoom ? 22 : 30, chh = zoom ? 17 : 43, k = 450 / cw / b.pxPerCm * (zoom ? 1.6 : 1);
-      const p = b.pxPerCm, x = b.neck.cx - cw / 2 * p, y = b.neck.cy - (zoom ? 3.5 : 17) * p, c = document.createElement('canvas'); c.width = cw * p * k; c.height = chh * p * k;
+      const full = document.createElement('canvas'); if (looks) drawLook(full, b, n); else render(full, b, n);
+      const zoom = q.has('zoom'), cw = zoom ? 22 : looks ? 34 : 30, chh = zoom ? 17 : looks ? 48 : 43, k = 450 / cw / b.pxPerCm * (zoom ? 1.6 : 1);
+      const p = b.pxPerCm, x = b.neck.cx - cw / 2 * p, y = b.neck.cy - (zoom ? 3.5 : looks ? 23 : 17) * p, c = document.createElement('canvas'); c.width = cw * p * k; c.height = chh * p * k;
       const h = c.getContext('2d'); h.imageSmoothingQuality = 'high'; h.drawImage(full, x, y, cw * p, chh * p, 0, 0, c.width, c.height);
       if (q.has('debug')) { h.strokeStyle = '#0ff'; h.lineWidth = 2; h.beginPath(); h.moveTo((b.neck.l.x - x) * k, (b.neck.l.y - y) * k); h.lineTo((b.neck.r.x - x) * k, (b.neck.r.y - y) * k); h.stroke(); h.fillStyle = '#f0f'; if (b.shoulders) { h.strokeStyle = '#0f0'; h.beginPath(); for (let i = Math.max(0, Math.round(x)); i < Math.min(b.W, x + cw * p); i++) h.lineTo((i - x) * k, (b.shoulders.y[i] - y) * k); h.stroke(); h.strokeStyle = '#ff0'; h.beginPath(); for (let d = 0; d < 24 * p; d += 4) h.lineTo((b.neck.cx + centreLine(b, d) - x) * k, (b.shoulders.base + d - y) * k); h.stroke(); } for (const o of [b.sL, b.sR, b.chin]) h.fillRect((o.x - x) * k - 4, (o.y - y) * k - 4, 8, 8); }
       g.append(c);
@@ -24,5 +34,5 @@ for (const m of M) {
     info.push({ m: m.id, find: Math.round(t1 - t), draw: Math.round((performance.now() - t1) / N.length), ppc: +b.pxPerCm.toFixed(1), rulers: b.rulers.map((r) => +r.toFixed(1)), neckCm: +(b.neck.half * 2 / b.pxPerCm).toFixed(1), measured: b.neck.measured, turn: Math.round(b.torso.turn * 180 / Math.PI), lean: +b.torso.lean.toFixed(2), outline: b.shoulders?.seen.map((v) => +v.toFixed(2)), gain: +b.light.gain.toFixed(2) });
   } catch (e) { info.push({ m: m.id, error: e.message }); s.textContent = e.message; }
 }
-s.textContent = `${M.length} models × ${N.length} necklaces`; window.done = true;
+s.textContent = `${M.length} models × ${N.length} ${looks ? 'looks' : 'necklaces'}`; window.done = true;
 </script></html>
